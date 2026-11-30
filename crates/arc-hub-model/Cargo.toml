@@ -1,0 +1,20 @@
+[package]
+name = "arc-hub-model"
+description = "The domain kernel of Arc Hub: tenancy identifiers, the permission evaluator and token scopes."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+arc-base = { workspace = true }
+serde = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true

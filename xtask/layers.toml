@@ -1,0 +1,54 @@
+# The layer table of the arc-hub workspace. `cargo xtask layers` checks the workspace against it.
+# Changing this file follows the architecture documents that name the crate boundaries.
+
+# Crates that no layer of this workspace may reach through normal dependencies: the server links
+# no windowing, GPU or UI code, and the shared Arc UI crates of the suite stay out of it.
+ui_deny = [
+  "winit",
+  "wgpu",
+  "egui",
+  "eframe",
+  "egui_dock",
+  "accesskit",
+  "muda",
+  "rfd",
+  "raw-window-handle",
+  "arc-gpu",
+  "arc-ui",
+  "arc-app",
+  "arc-view",
+]
+
+# Crates that cannot build for WebAssembly. Arc Hub builds no WebAssembly target; the set stays
+# empty and exists so the rule keeps working when one is added.
+wasm_deny = []
+
+# Third-party crates a workspace crate may depend on directly: the suite foundation `arc-base`
+# and the crates this repository uses so far. Additions need an approved dependency decision
+# recorded in the technology baseline.
+third_party = [
+  "arc-base",
+  "proptest",
+  "serde",
+  "serde_json",
+  "toml",
+  "uuid",
+]
+
+# Crates built for WebAssembly; none.
+wasm = []
+
+[crates]
+arc-hub-model = "layer(0)"
+arc-hub-documents = "layer(1)"
+arc-hub-collab = "layer(1)"
+arc-hub-pdm = "layer(1)"
+arc-hub-production = "layer(1)"
+arc-hub-store = "layer(2)"
+arc-hub-http = "layer(3)"
+arc-hub-web = "layer(3)"
+arc-hub-worker = "layer(3)"
+arc-hub = "app"
+arc-hub-admin = "app"
+arc-hub-sync = "app"
+xtask = "tool"
