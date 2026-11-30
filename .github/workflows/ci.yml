@@ -1,0 +1,155 @@
+name: ci
+
+# Arc Hub has no workspace yet (design phase), so this file is a definition that starts doing work
+# when the first manifest lands: every check job is gated on `Cargo.toml`, and the migration job on
+# the existence of migration files. A run today reports that there is nothing to build instead of
+# failing, which keeps the workflow honest without pretending it verified anything.
+#
+# Started by hand while the repository is being written by several parallel agent runs: a push
+# trigger would queue a full build for every docs-only commit and compete with those runs for the
+# renderer and the network. Push and pull-request triggers are added with the first code, together
+# with branch protection, and this comment goes with them.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # A newer run replaces one in progress: only the latest state is worth the runner time.
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Compile-time checked queries read committed offline metadata, so a clean checkout builds with no
+  # database; the only job that gets a database is `migrations`.
+  SQLX_OFFLINE: "true"
+
+jobs:
+  preflight:
+    name: detect the workspace and the migrations
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.detect.outputs.code }}
+      migrations: ${{ steps.detect.outputs.migrations }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: detect
+        run: |
+          if [ -f Cargo.toml ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Nothing to build::This repository has no Cargo workspace yet, so the checks are skipped."
+          fi
+          if compgen -G "crates/arc-hub-store/migrations/*.sql" > /dev/null; then
+            echo "migrations=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "migrations=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=No migrations yet::The forward migration test runs once crates/arc-hub-store has migration files."
+          fi
+
+  fmt:
+    name: cargo fmt
+    needs: preflight
+    if: needs.preflight.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install the pinned toolchain
+        run: rustup toolchain install || rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo fmt --all --check
+
+  clippy:
+    name: cargo clippy
+    needs: preflight
+    if: needs.preflight.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install the pinned toolchain
+        run: rustup toolchain install || rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  nextest:
+    name: cargo nextest
+    needs: preflight
+    if: needs.preflight.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install the pinned toolchain
+        run: rustup toolchain install || rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        with:
+          tool: cargo-nextest
+      - run: cargo nextest run --workspace
+
+  layers:
+    name: cargo xtask layers
+    needs: preflight
+    if: needs.preflight.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install the pinned toolchain
+        run: rustup toolchain install || rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo xtask layers
+
+  policy:
+    name: licenses and advisories
+    needs: preflight
+    if: needs.preflight.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install the pinned toolchain
+        run: rustup toolchain install || rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        with:
+          tool: cargo-deny,cargo-audit
+      # The allowlist, the source pinning and the duplicate-version threshold of the dependency
+      # policy are checked here, which is what makes the crate set of ADR-0010 enforceable.
+      - run: cargo deny check
+      - run: cargo audit
+
+  migrations:
+    name: migrations run forward from an empty schema
+    needs: preflight
+    if: needs.preflight.outputs.migrations == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # The major version tracks the supported-majors statement each release carries.
+        image: postgres:18
+        env:
+          POSTGRES_USER: arc
+          POSTGRES_PASSWORD: arc
+          POSTGRES_DB: arc_hub_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://arc:arc@localhost:5432/arc_hub_test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install the pinned toolchain
+        run: rustup toolchain install || rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The criterion "Migration tests run forward from an empty schema in CI" of issue #2, as the
+      # commands deployment.md defines. The steps are inert until the administration command exists;
+      # when it does, an empty database receives every embedded migration in order.
+      - name: Apply the embedded migrations to an empty database
+        run: cargo run -p arc-hub-admin -- migrate
+      - name: A second application finds nothing to do
+        run: cargo run -p arc-hub-admin -- upgrade check

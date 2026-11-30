@@ -17,6 +17,7 @@ collaboration stages, extensibility, licensing and others) are recorded in
 | [0007](0007-native-mobile-clients.md) | Native mobile clients from the shared Rust crates | accepted |
 | [0008](0008-sandboxed-extensions-and-curated-catalog.md) | Sandboxed extensions and an administrator-curated catalog | accepted |
 | [0009](0009-asynchronous-multi-site-replication.md) | Asynchronous multi-site replication that keeps both sides of a conflict | accepted |
+| [0010](0010-server-technology-baseline.md) | Server technology baseline: HTTP, database, storage, observability, sign-in and uploads | proposed |
 
 ## Template
 
