@@ -15,6 +15,22 @@ Domain objects:
 - **Digest**: a periodic summary of project activity for one user, built only from records that
   user can read.
 
+## Assistance layers
+
+Assistance comes in the two layers of the suite ([assistance layers](https://github.com/ACKaraca/arc-suite/blob/main/docs/architecture/assistance.md#assistance-layers)). On a
+Hub the choice belongs to administrators, not to single users.
+
+| Layer | In Arc Hub |
+|---|---|
+| Open layer | Part of this repository and of every release. Administrators connect a local model or a provider with the organization's own account (HB-ASSIST-001). Every capability in this file is offered here |
+| Member service | Optional, operated outside the repositories. An administrator can allow it for an organization as one more provider; content policy, budgets, permission checks and audit (HB-ASSIST-002, HB-ASSIST-011 to HB-ASSIST-013) apply to it unchanged |
+
+- Neither layer is on by default, and the server contacts no assistance service that an
+  administrator has not configured.
+- An organization or project policy can forbid the member service, or any non-local provider, for the
+  Arc applications that open its projects.
+- Arc Hub does not operate the member service and holds none of its accounts, payments or agents.
+
 ## Configuration and access
 
 | ID | Capability | Behavior | Tier | Phase |
